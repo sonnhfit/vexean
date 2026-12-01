@@ -8,6 +8,8 @@ import {
   Animated,
   Image,
   Linking,
+  Keyboard,
+  KeyboardAvoidingView,
   Modal,
   PanResponder,
   Platform,
@@ -17,6 +19,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import DateTimePicker, {
@@ -370,6 +373,7 @@ export function DriverTripsScreen() {
   const [detailTab, setDetailTab] = useState<'waiting' | 'picked'>('waiting');
   const [paymentPassenger, setPaymentPassenger] =
     useState<DriverPassenger | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentLoading, setPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [qrPayment, setQrPayment] = useState<PaymentResponse | null>(null);
@@ -496,6 +500,12 @@ export function DriverTripsScreen() {
     if (!selectedTrip || !ticketId || paymentLoading || tripClosed) {
       return;
     }
+    const amount = Number(paymentAmount);
+    if (!/^\d+$/.test(paymentAmount) || !Number.isSafeInteger(amount) || amount > 999999999999) {
+      setPaymentError('Vui lòng nhập số tiền VNĐ hợp lệ (từ 0 đến 999.999.999.999).');
+      return;
+    }
+    Keyboard.dismiss();
     setPaymentLoading(true);
     setPaymentError(null);
     setQrPayment(null);
@@ -505,7 +515,7 @@ export function DriverTripsScreen() {
         {
           method: 'POST',
           auth: true,
-          body: { payment_method: paymentMethod },
+          body: { payment_method: paymentMethod, amount },
           logLabel: 'driver-passenger-payment',
         },
       );
@@ -791,6 +801,7 @@ export function DriverTripsScreen() {
                       onPress={() => {
                         setPaymentError(null);
                         setQrPayment(null);
+                        setPaymentAmount(String(passenger.total_amount ?? passenger.price ?? 0));
                         setPaymentPassenger(passenger);
                       }}
                     >
@@ -905,7 +916,7 @@ export function DriverTripsScreen() {
           animationType="fade"
           onRequestClose={closePayment}
         >
-          <View style={styles.paymentOverlay}>
+          <KeyboardAvoidingView style={styles.paymentOverlay} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
             <View style={styles.paymentSheet}>
               <View style={styles.paymentHeader}>
                 <Text style={styles.paymentTitle}>Hình thức thanh toán</Text>
@@ -914,9 +925,23 @@ export function DriverTripsScreen() {
                 </Pressable>
               </View>
               <Text style={styles.paymentPassengerName}>
-                {paymentPassenger ? passengerName(paymentPassenger) : ''} ·{' '}
-                {formatMoney(paymentPassenger?.total_amount ?? paymentPassenger?.price)}
+                {paymentPassenger ? passengerName(paymentPassenger) : ''}
               </Text>
+              <Text style={styles.paymentPassengerName}>Số tiền thanh toán (VNĐ)</Text>
+              <TextInput
+                accessibilityLabel="Số tiền thanh toán (VNĐ)"
+                style={styles.paymentAmountInput}
+                value={paymentAmount}
+                keyboardType="number-pad"
+                editable={!paymentLoading}
+                maxLength={12}
+                onChangeText={value => {
+                  setPaymentAmount(value);
+                  setPaymentError(null);
+                  setQrPayment(null);
+                }}
+              />
+              <Text style={styles.transferNote}>Số tiền được lưu khi chọn thanh toán bên dưới.</Text>
               {paymentError ? <Text style={styles.paymentError}>{paymentError}</Text> : null}
               {qrPayment?.qr_code_url ? (
                 <View style={styles.qrWrap}>
@@ -954,7 +979,7 @@ export function DriverTripsScreen() {
               )}
               {paymentLoading ? <ActivityIndicator style={styles.paymentLoader} color={APP_COLORS.primaryDark} /> : null}
             </View>
-          </View>
+          </KeyboardAvoidingView>
         </Modal>
       </SafeAreaView>
     );
@@ -1415,6 +1440,16 @@ const styles = StyleSheet.create({
   },
   paymentTitle: { color: APP_COLORS.textPrimary, fontSize: 19, fontWeight: '800' },
   paymentPassengerName: { marginTop: 6, color: APP_COLORS.textSecondary, fontSize: 14 },
+  paymentAmountInput: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: APP_COLORS.border,
+    borderRadius: 10,
+    padding: 12,
+    color: APP_COLORS.textPrimary,
+    fontSize: 20,
+    fontWeight: '700',
+  },
   paymentError: {
     marginTop: 12,
     padding: 10,
